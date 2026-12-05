@@ -7,7 +7,8 @@
   которые проверяют Origin/Host или строят ссылки по своему адресу),
   auth (вход через Caddy basic_auth), icon, description, href (переопределяет ссылку),
   host (точное имя хоста в HostDeck; используется только проверкой статуса Atrium),
-  proxy: false (оставляет сервис в каталоге, но не создаёт для него маршрут Caddy).
+  proxy: false (оставляет сервис в каталоге, но не создаёт для него маршрут Caddy),
+  extra_routes (дополнительные handle-блоки; основной backend переносится в fallback handle).
 
 Домен берётся из переменной ZONE (по умолчанию lab.example).
 Логин и хеш пароля для basic_auth берутся из переменных окружения Caddy:
@@ -45,12 +46,21 @@ def caddy_block(s: dict) -> str:
         if s.get('insecure'):
             sub.append('            tls_insecure_skip_verify')
         sub.append('        }')
+    proxy = []
     if sub:
-        lines.append(f'    reverse_proxy {scheme}://{backend} {{')
-        lines += sub
+        proxy.append(f'    reverse_proxy {scheme}://{backend} {{')
+        proxy += sub
+        proxy.append('    }')
+    else:
+        proxy.append(f'    reverse_proxy {scheme}://{backend}')
+    extra_routes = s.get('extra_routes')
+    if extra_routes:
+        lines += [f'    {line}' for line in extra_routes.rstrip().splitlines()]
+        lines.append('    handle {')
+        lines += [f'    {line}' for line in proxy]
         lines.append('    }')
     else:
-        lines.append(f'    reverse_proxy {scheme}://{backend}')
+        lines += proxy
     lines.append('}')
     return '\n'.join(lines)
 

@@ -229,7 +229,7 @@ def load() -> dict:
 def save(data: dict) -> None:
     header = ('# Единый источник истины: сервисы домашней лаборатории.\n'
               '# Правится через Atrium (можно и вручную).\n'
-              '# Поля: name, title, group, backend, scheme (http|https), host, path, insecure, auth, icon, description, href\n\n')
+              '# Поля: name, title, group, backend, scheme (http|https), host, path, insecure, auth, auth_expected, icon, description, href\n\n')
     tmp = SERVICES_YAML.with_name(SERVICES_YAML.name + '.tmp')
     tmp.write_text(header + yaml.safe_dump(data, allow_unicode=True, sort_keys=False,
                                            default_flow_style=False), encoding='utf-8')
@@ -321,6 +321,8 @@ def svc_from_form(form) -> tuple[dict | None, str | None]:
         svc['pass_host'] = True
     if form.get('auth') == 'on':
         svc['auth'] = True
+    if form.get('auth_expected') == 'on':
+        svc['auth_expected'] = True
     icon = form.get('icon', '').strip()
     if icon.startswith(LOCAL_PREFIX):
         if not ICON_NAME_RE.match(icon[len(LOCAL_PREFIX):]) or \
@@ -368,7 +370,11 @@ def probe(svc: dict, timeout: float = 3.0) -> dict:
         r.close()
     except requests.RequestException:
         code = 0
-    return {'code': code, 'class': classify(code), 'checked': int(time.time())}
+    klass = classify(code)
+    # сервис сам требует логин (Jenkins, Grafana и т.п.): 401/403 — норма, а не «нужен вход»
+    if klass == 'warn' and svc.get('auth_expected'):
+        klass = 'ok'
+    return {'code': code, 'class': klass, 'checked': int(time.time())}
 
 
 def load_hostdeck_states() -> dict[str, dict]:
