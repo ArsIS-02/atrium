@@ -29,12 +29,21 @@ def caddy_block(s: dict) -> str:
     name, backend = s['name'], s['backend']
     scheme = s.get('scheme', 'http')
     path = (s.get('path') or '').rstrip('/')
-    lines = [f'{name}.{ZONE} {{', '    tls internal']
+    lines = [f'{name}.{ZONE} {{']
+    tls_lifetime = (s.get('tls_lifetime') or '').strip()
+    if tls_lifetime:
+        lines += ['    tls {', '        issuer internal {',
+                  f'            lifetime {tls_lifetime}', '        }', '    }']
+    else:
+        lines.append('    tls internal')
     if s.get('auth'):
         lines += ['    basic_auth {',
                   '        {env.PANEL_USER} {env.PANEL_PASS_HASH}',
                   '    }']
-    if path:
+    # path — только для проверки бэкенда (probe). Редирект / → path включается
+    # явным флагом redir: true — иначе ломается post-login redirect сервисов
+    # вроде Webmin, которые после входа сами шлют на /.
+    if s.get('redir') and path:
         lines.append(f'    redir / {path}/')
     # Подблок reverse_proxy нужен, если есть передача Host или настройки https
     sub = []
